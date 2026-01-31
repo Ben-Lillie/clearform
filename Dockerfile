@@ -1,7 +1,13 @@
 FROM node:22-alpine AS base
 
-# Install dependencies
+# Install ALL dependencies (including devDeps needed for build)
 FROM base AS deps
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+
+# Install production-only dependencies
+FROM base AS prod-deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
