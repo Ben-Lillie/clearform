@@ -121,7 +121,7 @@ IMPORTANT GUIDELINES:
 }
 
 export async function analyzeForm(imageBase64, mimeType, language = "English") {
-  const modelName = process.env.GEMINI_MODEL || "gemini-2.5-flash-preview-05-20";
+  const modelName = process.env.GEMINI_MODEL || "gemini-3-flash-preview";
 
   const model = genAI.getGenerativeModel({
     model: modelName,
