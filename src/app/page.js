@@ -4,8 +4,10 @@ import { useState, useCallback } from "react";
 import Header from "@/components/Header";
 import FileUpload from "@/components/FileUpload";
 import FormAnalysis from "@/components/FormAnalysis";
-import ExampleForms from "@/components/ExampleForms";
+import ExampleBrowser from "@/components/ExampleBrowser";
+import UpgradePrompt from "@/components/UpgradePrompt";
 import LoadingState from "@/components/LoadingState";
+import { useAuth } from "@/context/AuthContext";
 import { RotateCcw, AlertCircle } from "lucide-react";
 
 export default function Home() {
@@ -15,6 +17,7 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [language, setLanguage] = useState("English");
+  const { user, isPro, loading: authLoading } = useAuth();
 
   const analyzeForm = useCallback(
     async (base64, mimeType, lang) => {
@@ -95,6 +98,8 @@ export default function Home() {
     setError(null);
   }, []);
 
+  const canUpload = user && isPro;
+
   return (
     <div className="min-h-screen bg-gray-50">
       <Header language={language} onLanguageChange={handleLanguageChange} />
@@ -107,19 +112,22 @@ export default function Home() {
               Understand any form, in your language
             </h2>
             <p className="text-sm text-gray-500 max-w-md mx-auto">
-              Upload or photograph a government form and get a simple,
-              step-by-step guide to help you fill it out correctly.
+              Browse free examples or upload your own government form for a simple, step-by-step guide.
             </p>
           </div>
         )}
 
-        {/* Upload area */}
-        <FileUpload
-          onFile={handleFile}
-          preview={preview}
-          onClear={handleReset}
-          disabled={loading}
-        />
+        {/* Upload area — gated behind auth + pro */}
+        {canUpload ? (
+          <FileUpload
+            onFile={handleFile}
+            preview={preview}
+            onClear={handleReset}
+            disabled={loading}
+          />
+        ) : (
+          !analysis && !loading && <UpgradePrompt />
+        )}
 
         {/* Loading state */}
         {loading && <LoadingState />}
@@ -129,9 +137,7 @@ export default function Home() {
           <div className="bg-red-50 border border-red-200 rounded-xl p-4 flex items-start gap-3 animate-fade-in">
             <AlertCircle className="w-5 h-5 text-red-500 flex-shrink-0 mt-0.5" />
             <div>
-              <p className="text-sm font-medium text-red-800">
-                Something went wrong
-              </p>
+              <p className="text-sm font-medium text-red-800">Something went wrong</p>
               <p className="text-sm text-red-600 mt-1">{error}</p>
               <button
                 onClick={handleReset}
@@ -160,10 +166,8 @@ export default function Home() {
           </>
         )}
 
-        {/* Example forms - only when idle */}
-        {!analysis && !loading && !error && (
-          <ExampleForms />
-        )}
+        {/* Example forms — always visible when idle */}
+        {!analysis && !loading && !error && <ExampleBrowser />}
 
         {/* Footer */}
         <footer className="text-center py-6 border-t border-gray-200">
