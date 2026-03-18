@@ -5,12 +5,14 @@ import Header from "@/components/Header";
 import FileUpload from "@/components/FileUpload";
 import FormAnalysis from "@/components/FormAnalysis";
 import ExampleBrowser from "@/components/ExampleBrowser";
-import UpgradePrompt from "@/components/UpgradePrompt";
 import LoadingState from "@/components/LoadingState";
+import UpgradePrompt from "@/components/UpgradePrompt";
 import { useAuth } from "@/context/AuthContext";
-import { RotateCcw, AlertCircle } from "lucide-react";
+import { RotateCcw, AlertCircle, CheckCircle2 } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { Suspense } from "react";
 
-export default function Home() {
+function HomeContent() {
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState(null);
   const [analysis, setAnalysis] = useState(null);
@@ -18,6 +20,8 @@ export default function Home() {
   const [error, setError] = useState(null);
   const [language, setLanguage] = useState("English");
   const { user, isPro, loading: authLoading } = useAuth();
+  const searchParams = useSearchParams();
+  const checkoutSuccess = searchParams.get("checkout") === "success";
 
   const analyzeForm = useCallback(
     async (base64, mimeType, lang) => {
@@ -29,19 +33,10 @@ export default function Home() {
         const res = await fetch("/api/analyze", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            image: base64,
-            mimeType,
-            language: lang || language,
-          }),
+          body: JSON.stringify({ image: base64, mimeType, language: lang || language }),
         });
-
         const data = await res.json();
-
-        if (!res.ok) {
-          throw new Error(data.error || "Analysis failed. Please try again.");
-        }
-
+        if (!res.ok) throw new Error(data.error || "Analysis failed. Please try again.");
         setAnalysis(data);
       } catch (err) {
         setError(err.message);
@@ -55,20 +50,12 @@ export default function Home() {
   const handleFile = useCallback(
     (file) => {
       setFile(file);
-
-      if (file.type === "application/pdf") {
-        setPreview(null);
-      }
-
+      if (file.type === "application/pdf") setPreview(null);
       const reader = new FileReader();
       reader.onload = (e) => {
         const dataUrl = e.target.result;
         const base64 = dataUrl.split(",")[1];
-
-        if (file.type !== "application/pdf") {
-          setPreview(dataUrl);
-        }
-
+        if (file.type !== "application/pdf") setPreview(dataUrl);
         analyzeForm(base64, file.type);
       };
       reader.readAsDataURL(file);
@@ -105,78 +92,69 @@ export default function Home() {
       <Header language={language} onLanguageChange={handleLanguageChange} />
 
       <main className="max-w-2xl mx-auto px-4 py-6 space-y-6">
-        {/* Hero text - only show when no analysis */}
+        {checkoutSuccess && (
+          <div className="bg-green-50 border border-green-200 rounded-xl p-4 flex items-center gap-3 animate-fade-in">
+            <CheckCircle2 className="w-5 h-5 text-green-600 flex-shrink-0" />
+            <div>
+              <p className="text-sm font-medium text-green-800">Welcome to Pro! 🎉</p>
+              <p className="text-xs text-green-600 mt-0.5">You can now upload and analyze any form.</p>
+            </div>
+          </div>
+        )}
+
         {!analysis && !loading && (
           <div className="text-center space-y-2 py-4">
-            <h2 className="text-2xl font-bold text-gray-900">
-              Understand any form, in your language
-            </h2>
+            <h2 className="text-2xl font-bold text-gray-900">Understand any form, in your language</h2>
             <p className="text-sm text-gray-500 max-w-md mx-auto">
-              Browse free examples or upload your own government form for a simple, step-by-step guide.
+              Upload or photograph a government form and get a simple, step-by-step guide to help you fill it out correctly.
             </p>
           </div>
         )}
 
-        {/* Upload area — gated behind auth + pro */}
         {canUpload ? (
-          <FileUpload
-            onFile={handleFile}
-            preview={preview}
-            onClear={handleReset}
-            disabled={loading}
-          />
+          <FileUpload onFile={handleFile} preview={preview} onClear={handleReset} disabled={loading} />
         ) : (
           !analysis && !loading && <UpgradePrompt />
         )}
 
-        {/* Loading state */}
         {loading && <LoadingState />}
 
-        {/* Error state */}
         {error && (
           <div className="bg-red-50 border border-red-200 rounded-xl p-4 flex items-start gap-3 animate-fade-in">
             <AlertCircle className="w-5 h-5 text-red-500 flex-shrink-0 mt-0.5" />
             <div>
               <p className="text-sm font-medium text-red-800">Something went wrong</p>
               <p className="text-sm text-red-600 mt-1">{error}</p>
-              <button
-                onClick={handleReset}
-                className="mt-2 text-sm text-red-700 hover:text-red-800 font-medium underline cursor-pointer"
-              >
-                Try again
-              </button>
+              <button onClick={handleReset} className="mt-2 text-sm text-red-700 hover:text-red-800 font-medium underline cursor-pointer">Try again</button>
             </div>
           </div>
         )}
 
-        {/* Analysis results */}
         {analysis && (
           <>
             <FormAnalysis analysis={analysis} />
-
             <div className="flex justify-center pt-2 pb-8">
-              <button
-                onClick={handleReset}
-                className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-gray-600 bg-white border border-gray-300 rounded-xl hover:bg-gray-50 hover:border-gray-400 transition-colors cursor-pointer"
-              >
-                <RotateCcw className="w-4 h-4" />
-                Analyze another form
+              <button onClick={handleReset} className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-gray-600 bg-white border border-gray-300 rounded-xl hover:bg-gray-50 hover:border-gray-400 transition-colors cursor-pointer">
+                <RotateCcw className="w-4 h-4" /> Analyze another form
               </button>
             </div>
           </>
         )}
 
-        {/* Example forms — always visible when idle */}
         {!analysis && !loading && !error && <ExampleBrowser />}
 
-        {/* Footer */}
         <footer className="text-center py-6 border-t border-gray-200">
-          <p className="text-xs text-gray-400">
-            ClearForm uses AI to help you understand forms. Always verify
-            important details with the issuing agency.
-          </p>
+          <p className="text-xs text-gray-400">ClearForm uses AI to help you understand forms. Always verify important details with the issuing agency.</p>
         </footer>
       </main>
     </div>
+  );
+}
+
+export default function Home() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-gray-50" />}>
+      <HomeContent />
+    </Suspense>
   );
 }

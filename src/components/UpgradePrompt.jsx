@@ -1,6 +1,6 @@
 "use client";
 
-import { Lock, Crown, LogIn } from "lucide-react";
+import { Crown, LogIn } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
 

@@ -47,9 +47,7 @@ export default function AuthButton() {
         <div className="w-8 h-8 rounded-full bg-primary-600 text-white flex items-center justify-center text-sm font-semibold">
           {initial}
         </div>
-        {isPro && (
-          <Crown className="w-3.5 h-3.5 text-amber-500" />
-        )}
+        {isPro && <Crown className="w-3.5 h-3.5 text-amber-500" />}
       </button>
 
       {menuOpen && (
