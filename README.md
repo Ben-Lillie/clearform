@@ -26,7 +26,7 @@ ClearForm is powered by the Gemini API's multimodal vision and reasoning capabil
 
 ```bash
 # Clone the repo
-git clone https://github.com/YOUR_USERNAME/clearform.git
+git clone https://github.com/bitbiscuit-io/ClearForm.git
 cd clearform
 
 # Install dependencies
@@ -44,7 +44,7 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 ## Deploy to Vercel
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/YOUR_USERNAME/clearform&env=GEMINI_API_KEY&envDescription=Get%20your%20Gemini%20API%20key%20from%20AI%20Studio&envLink=https://aistudio.google.com/apikey)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/bitbiscuit-io/ClearForm&env=GEMINI_API_KEY&envDescription=Get%20your%20Gemini%20API%20key%20from%20AI%20Studio&envLink=https://aistudio.google.com/apikey)
 
 1. Click the button above (or import from GitHub on Vercel)
 2. Add your `GEMINI_API_KEY` environment variable

@@ -11,6 +11,8 @@ import { useAuth } from "@/context/AuthContext";
 import { RotateCcw, AlertCircle, CheckCircle2 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
+import Link from "next/link";
+import { compressImage } from "@/lib/compress-image";
 
 function HomeContent() {
   const [file, setFile] = useState(null);
@@ -48,17 +50,18 @@ function HomeContent() {
   );
 
   const handleFile = useCallback(
-    (file) => {
-      setFile(file);
-      if (file.type === "application/pdf") setPreview(null);
+    async (file) => {
+      const processed = await compressImage(file);
+      setFile(processed);
+      if (processed.type === "application/pdf") setPreview(null);
       const reader = new FileReader();
       reader.onload = (e) => {
         const dataUrl = e.target.result;
         const base64 = dataUrl.split(",")[1];
-        if (file.type !== "application/pdf") setPreview(dataUrl);
-        analyzeForm(base64, file.type);
+        if (processed.type !== "application/pdf") setPreview(dataUrl);
+        analyzeForm(base64, processed.type);
       };
-      reader.readAsDataURL(file);
+      reader.readAsDataURL(processed);
     },
     [analyzeForm]
   );
@@ -112,7 +115,7 @@ function HomeContent() {
         )}
 
         {canUpload ? (
-          <FileUpload onFile={handleFile} preview={preview} onClear={handleReset} disabled={loading} />
+          <FileUpload onFile={handleFile} preview={preview} file={file} onClear={handleReset} disabled={loading} />
         ) : (
           !analysis && !loading && <UpgradePrompt />
         )}
@@ -132,7 +135,7 @@ function HomeContent() {
 
         {analysis && (
           <>
-            <FormAnalysis analysis={analysis} />
+            <FormAnalysis analysis={analysis} language={language} />
             <div className="flex justify-center pt-2 pb-8">
               <button onClick={handleReset} className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-gray-600 bg-white border border-gray-300 rounded-xl hover:bg-gray-50 hover:border-gray-400 transition-colors cursor-pointer">
                 <RotateCcw className="w-4 h-4" /> Analyze another form
@@ -143,8 +146,15 @@ function HomeContent() {
 
         {!analysis && !loading && !error && <ExampleBrowser />}
 
-        <footer className="text-center py-6 border-t border-gray-200">
+        <footer className="text-center py-6 border-t border-gray-200 space-y-2">
           <p className="text-xs text-gray-400">ClearForm uses AI to help you understand forms. Always verify important details with the issuing agency.</p>
+          <p className="text-xs text-gray-400 space-x-2">
+            <Link href="/privacy" className="hover:text-gray-600">Privacy</Link>
+            <span>·</span>
+            <Link href="/terms" className="hover:text-gray-600">Terms</Link>
+            <span>·</span>
+            <Link href="/pricing" className="hover:text-gray-600">Pricing</Link>
+          </p>
         </footer>
       </main>
     </div>

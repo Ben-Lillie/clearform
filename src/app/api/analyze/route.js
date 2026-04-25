@@ -1,5 +1,6 @@
 import { analyzeForm } from "@/lib/gemini";
 import { createClient, createServiceClient } from "@/lib/supabase-server";
+import { checkAnalyzeRateLimit, rateLimitHeaders } from "@/lib/rate-limit";
 
 export const maxDuration = 60;
 
@@ -37,6 +38,17 @@ export async function POST(request) {
       );
     }
 
+    const rate = await checkAnalyzeRateLimit(admin, user.id);
+    if (!rate.allowed) {
+      const minutes = Math.ceil(rate.retryAfter / 60);
+      return Response.json(
+        {
+          error: `You've hit the hourly analysis limit (${rate.limit}). Please try again in ${minutes} minute${minutes === 1 ? "" : "s"}.`,
+        },
+        { status: 429, headers: rateLimitHeaders(rate) }
+      );
+    }
+
     const body = await request.json();
     const { image, mimeType, language } = body;
 
@@ -54,15 +66,29 @@ export async function POST(request) {
 
     const analysis = await analyzeForm(image, mimeType, language || "English");
 
-    // Track the analysis
-    await admin.from("form_analyses").insert({
-      user_id: user.id,
-      form_name: analysis.formName || "Unknown",
-      form_country: analysis.country || null,
-      language: language || "English",
-    }).then(() => {}).catch(() => {});
+    let analysisId = null;
+    try {
+      const { data: row } = await admin
+        .from("form_analyses")
+        .insert({
+          user_id: user.id,
+          form_name: analysis.formName || "Unknown",
+          form_country: analysis.country || null,
+          language: language || "English",
+        })
+        .select("id")
+        .single();
+      analysisId = row?.id ?? null;
+    } catch (trackErr) {
+      console.error("Failed to track analysis:", trackErr);
+    }
 
-    return Response.json(analysis);
+    return Response.json(
+      { ...analysis, analysisId },
+      {
+        headers: rateLimitHeaders({ ...rate, remaining: Math.max(0, rate.remaining - 1) }),
+      }
+    );
   } catch (err) {
     console.error("Analysis error:", err);
 

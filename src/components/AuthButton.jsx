@@ -1,7 +1,7 @@
 "use client";
 
 import { useAuth } from "@/context/AuthContext";
-import { LogIn, LogOut, User, Crown } from "lucide-react";
+import { LogIn, LogOut, User, Crown, ClipboardList } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 
@@ -64,6 +64,15 @@ export default function AuthButton() {
               )}
             </p>
           </div>
+
+          <Link
+            href="/history"
+            onClick={() => setMenuOpen(false)}
+            className="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
+          >
+            <ClipboardList className="w-4 h-4" />
+            Analysis history
+          </Link>
 
           {!isPro && (
             <Link

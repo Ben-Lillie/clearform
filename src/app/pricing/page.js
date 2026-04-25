@@ -82,6 +82,11 @@ function PricingContent() {
         <div className="text-center mt-10 space-y-2">
           <p className="text-xs text-gray-400">Powered by Google Gemini AI. Cancel anytime.</p>
           <p className="text-xs text-gray-400">Payments processed securely by Stripe.</p>
+          <p className="text-xs text-gray-400 space-x-2 pt-2">
+            <Link href="/privacy" className="hover:text-gray-600">Privacy</Link>
+            <span>·</span>
+            <Link href="/terms" className="hover:text-gray-600">Terms</Link>
+          </p>
         </div>
       </div>
     </div>

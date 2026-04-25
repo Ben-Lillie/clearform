@@ -1,6 +1,151 @@
 import { stripe } from "@/lib/stripe";
 import { createServiceClient } from "@/lib/supabase-server";
 
+const SUBSCRIPTION_STATUSES = new Set([
+  "active",
+  "trialing",
+  "past_due",
+  "canceled",
+  "incomplete",
+  "incomplete_expired",
+  "unpaid",
+  "paused",
+]);
+
+function mapStripeStatus(status) {
+  return SUBSCRIPTION_STATUSES.has(status) ? status : "canceled";
+}
+
+function periodTimestamps(subscription) {
+  return {
+    current_period_start: new Date(subscription.current_period_start * 1000).toISOString(),
+    current_period_end: new Date(subscription.current_period_end * 1000).toISOString(),
+  };
+}
+
+async function claimEvent(supabase, event) {
+  const { data, error } = await supabase
+    .from("stripe_webhook_events")
+    .upsert(
+      { event_id: event.id, type: event.type },
+      { onConflict: "event_id", ignoreDuplicates: true }
+    )
+    .select("event_id")
+    .maybeSingle();
+
+  if (error) {
+    console.error("Failed to claim webhook event:", error);
+    return { firstSeen: false, alreadyProcessed: false };
+  }
+
+  if (data) {
+    return { firstSeen: true, alreadyProcessed: false };
+  }
+
+  const { data: existing } = await supabase
+    .from("stripe_webhook_events")
+    .select("processed_at")
+    .eq("event_id", event.id)
+    .maybeSingle();
+
+  return { firstSeen: false, alreadyProcessed: !!existing?.processed_at };
+}
+
+async function markProcessed(supabase, eventId) {
+  await supabase
+    .from("stripe_webhook_events")
+    .update({ processed_at: new Date().toISOString() })
+    .eq("event_id", eventId);
+}
+
+async function handleCheckoutCompleted(supabase, session) {
+  const userId = session.metadata?.supabase_user_id;
+  const subscriptionId = session.subscription;
+  if (!userId || !subscriptionId) return;
+
+  const subscription = await stripe.subscriptions.retrieve(subscriptionId);
+  await supabase.from("subscriptions").upsert(
+    {
+      user_id: userId,
+      product: "clearform",
+      tier: "pro",
+      status: mapStripeStatus(subscription.status),
+      stripe_subscription_id: subscriptionId,
+      stripe_customer_id: subscription.customer,
+      stripe_price_id: subscription.items.data[0]?.price.id,
+      ...periodTimestamps(subscription),
+    },
+    { onConflict: "user_id,product" }
+  );
+}
+
+async function handleSubscriptionUpdated(supabase, subscription) {
+  const { data: existing } = await supabase
+    .from("subscriptions")
+    .select("user_id")
+    .eq("stripe_subscription_id", subscription.id)
+    .maybeSingle();
+
+  if (!existing) return;
+
+  await supabase
+    .from("subscriptions")
+    .update({
+      status: mapStripeStatus(subscription.status),
+      cancel_at_period_end: subscription.cancel_at_period_end,
+      stripe_price_id: subscription.items.data[0]?.price.id,
+      ...periodTimestamps(subscription),
+    })
+    .eq("stripe_subscription_id", subscription.id);
+}
+
+async function handleSubscriptionDeleted(supabase, subscription) {
+  await supabase
+    .from("subscriptions")
+    .update({ status: "canceled" })
+    .eq("stripe_subscription_id", subscription.id);
+}
+
+async function handleInvoicePaymentFailed(supabase, invoice) {
+  const subscriptionId = invoice.subscription;
+  if (!subscriptionId) return;
+
+  await supabase
+    .from("subscriptions")
+    .update({ status: "past_due" })
+    .eq("stripe_subscription_id", subscriptionId);
+}
+
+async function handleTrialWillEnd(_supabase, subscription) {
+  console.info("Trial ending soon for subscription:", subscription.id);
+}
+
+async function handleCustomerDeleted(supabase, customer) {
+  await supabase
+    .from("subscriptions")
+    .update({ status: "canceled" })
+    .eq("stripe_customer_id", customer.id);
+}
+
+async function dispatch(supabase, event) {
+  switch (event.type) {
+    case "checkout.session.completed":
+      return handleCheckoutCompleted(supabase, event.data.object);
+    case "customer.subscription.updated":
+      return handleSubscriptionUpdated(supabase, event.data.object);
+    case "customer.subscription.deleted":
+      return handleSubscriptionDeleted(supabase, event.data.object);
+    case "invoice.payment_failed":
+      return handleInvoicePaymentFailed(supabase, event.data.object);
+    case "customer.subscription.trial_will_end":
+      return handleTrialWillEnd(supabase, event.data.object);
+    case "customer.deleted":
+      return handleCustomerDeleted(supabase, event.data.object);
+    default:
+      return undefined;
+  }
+}
+
 export async function POST(request) {
   const body = await request.text();
   const sig = request.headers.get("stripe-signature");
@@ -14,48 +159,17 @@ export async function POST(request) {
   }
 
   const supabase = createServiceClient();
+  const { alreadyProcessed } = await claimEvent(supabase, event);
+  if (alreadyProcessed) {
+    return Response.json({ received: true, deduped: true });
+  }
 
   try {
-    switch (event.type) {
-      case "checkout.session.completed": {
-        const session = event.data.object;
-        const userId = session.metadata?.supabase_user_id;
-        const subscriptionId = session.subscription;
-        if (userId && subscriptionId) {
-          const subscription = await stripe.subscriptions.retrieve(subscriptionId);
-          await supabase.from("subscriptions").upsert({
-            user_id: userId,
-            product: "clearform",
-            tier: "pro",
-            status: "active",
-            stripe_subscription_id: subscriptionId,
-            stripe_price_id: subscription.items.data[0]?.price.id,
-            current_period_start: new Date(subscription.current_period_start * 1000).toISOString(),
-            current_period_end: new Date(subscription.current_period_end * 1000).toISOString(),
-          }, { onConflict: "user_id,product" });
-        }
-        break;
-      }
-      case "customer.subscription.updated": {
-        const subscription = event.data.object;
-        const { data: existingSub } = await supabase.from("subscriptions").select("*").eq("stripe_subscription_id", subscription.id).single();
-        if (existingSub) {
-          await supabase.from("subscriptions").update({
-            status: subscription.status === "active" ? "active" : subscription.status === "trialing" ? "trialing" : subscription.status === "past_due" ? "past_due" : "canceled",
-            cancel_at_period_end: subscription.cancel_at_period_end,
-            current_period_start: new Date(subscription.current_period_start * 1000).toISOString(),
-            current_period_end: new Date(subscription.current_period_end * 1000).toISOString(),
-          }).eq("stripe_subscription_id", subscription.id);
-        }
-        break;
-      }
-      case "customer.subscription.deleted": {
-        await supabase.from("subscriptions").update({ status: "canceled" }).eq("stripe_subscription_id", event.data.object.id);
-        break;
-      }
-    }
+    await dispatch(supabase, event);
+    await markProcessed(supabase, event.id);
   } catch (err) {
-    console.error("Webhook processing error:", err);
+    console.error(`Webhook processing error for ${event.type} (${event.id}):`, err);
+    return Response.json({ error: "Processing failed" }, { status: 500 });
   }
 
   return Response.json({ received: true });

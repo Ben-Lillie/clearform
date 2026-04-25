@@ -1,9 +1,16 @@
 "use client";
 
 import { useState, useRef, useCallback } from "react";
-import { Upload, Camera, Image, X } from "lucide-react";
+import { Upload, Camera, FileText, X } from "lucide-react";
 
-export default function FileUpload({ onFile, preview, onClear, disabled }) {
+function formatBytes(bytes) {
+  if (!bytes) return "";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+export default function FileUpload({ onFile, preview, file, onClear, disabled }) {
   const [dragActive, setDragActive] = useState(false);
   const fileInputRef = useRef(null);
   const cameraInputRef = useRef(null);
@@ -73,6 +80,35 @@ export default function FileUpload({ onFile, preview, onClear, disabled }) {
               </button>
             )}
           </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (file?.type === "application/pdf") {
+    return (
+      <div className="relative animate-fade-in">
+        <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-4 flex items-center gap-4">
+          <div className="bg-red-50 text-red-600 p-3 rounded-lg flex-shrink-0">
+            <FileText className="w-6 h-6" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-medium text-gray-900 truncate" title={file.name}>
+              {file.name || "PDF document"}
+            </p>
+            <p className="text-xs text-gray-500 mt-0.5">
+              PDF · {formatBytes(file.size)}
+            </p>
+          </div>
+          {!disabled && (
+            <button
+              onClick={onClear}
+              className="text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full p-1.5 transition-colors cursor-pointer flex-shrink-0"
+              aria-label="Remove PDF"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
         </div>
       </div>
     );
